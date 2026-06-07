@@ -1,0 +1,26 @@
+syntax = "proto3";
+package param_sync;
+
+message DeltaSyncRequest {
+  int32 sync_round = 1;
+  int32 slot = 2;
+  bytes delta_bytes = 3;
+}
+
+message DeltaSyncResponse {
+  bool ok = 1;
+}
+
+message BootstrapRequest {
+  int32 target_slot = 1;
+}
+
+message BootstrapResponse {
+  bytes params_bytes = 1;
+  int32 max_slot = 2;
+}
+
+service ParamSyncService {
+  rpc SyncDelta(DeltaSyncRequest) returns (DeltaSyncResponse);
+  rpc Bootstrap(BootstrapRequest) returns (BootstrapResponse);
+}

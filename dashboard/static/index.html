@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>分布式 CNN 训练仪表盘</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; background: #0f172a; color: #e2e8f0; }
+    h1 { margin-bottom: 8px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .card { background: #1e293b; border-radius: 12px; padding: 16px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+    .online { background: #22c55e; }
+    .offline { background: #ef4444; }
+    #eventsHint { color: #94a3b8; font-size: 13px; margin: 8px 0 0; }
+    #paxosSelect {
+      width: 100%;
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #0b1220;
+      color: #e2e8f0;
+      font-family: monospace;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    #paxosSelect:focus { outline: 2px solid #38bdf8; outline-offset: 1px; }
+    #paxosSelect option { background: #0b1220; color: #e2e8f0; }
+    canvas { background: #0b1220; border-radius: 8px; padding: 8px; }
+  </style>
+</head>
+<body>
+  <h1>分布式 ResNet-18 / CIFAR-100</h1>
+  <p id="status">连接中...</p>
+  <div class="grid">
+    <div class="card">
+      <h3>集群状态</h3>
+      <div>Head: <strong id="head">-</strong></div>
+      <div>Sync Round: <strong id="round">0</strong></div>
+    </div>
+    <div class="card">
+      <h3>Workers</h3>
+      <ul id="workers"></ul>
+    </div>
+    <div class="card">
+      <h3>Paxos 事件</h3>
+      <select id="paxosSelect" aria-label="Paxos 事件历史">
+        <option value="">暂无事件</option>
+      </select>
+      <p id="eventsHint">等待 Paxos 事件...</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3>Loss 曲线</h3>
+    <p id="lossHint" style="color:#94a3b8;font-size:14px;margin-top:0">等待数据...</p>
+    <canvas id="lossChart" height="100"></canvas>
+  </div>
+  <script>
+    const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${wsProto}://${location.host}/ws`);
+    const ctx = document.getElementById('lossChart').getContext('2d');
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: [], datasets: [{ label: 'Loss', data: [], borderColor: '#38bdf8', tension: 0.2 }] },
+      options: {
+        scales: {
+          y: {
+            beginAtZero: false,
+            suggestedMin: 2,
+            suggestedMax: 6,
+          }
+        },
+        plugins: {
+          legend: { labels: { color: '#e2e8f0' } }
+        }
+      }
+    });
+
+    let paxosSelectLocked = false;
+
+    document.getElementById('paxosSelect').addEventListener('mousedown', () => {
+      paxosSelectLocked = true;
+    });
+    document.getElementById('paxosSelect').addEventListener('blur', () => {
+      paxosSelectLocked = false;
+    });
+
+    function renderPaxosEvents(events) {
+      const select = document.getElementById('paxosSelect');
+      const hint = document.getElementById('eventsHint');
+      const previous = select.value;
+
+      if (!events.length) {
+        select.innerHTML = '<option value="">暂无事件</option>';
+        hint.textContent = '等待 Paxos 事件...';
+        return;
+      }
+
+      select.innerHTML = events
+        .map((event, index) => `<option value="${index}">${event}</option>`)
+        .join('');
+
+      const keepPrevious = paxosSelectLocked && previous !== '' && Number(previous) < events.length;
+      select.value = keepPrevious ? previous : '0';
+      hint.textContent = `共 ${events.length} 条，默认显示最新；展开下拉可查看历史`;
+    }
+
+    function render(data) {
+      document.getElementById('status').textContent = '已连接';
+      document.getElementById('head').textContent = data.head_address || `PS${data.head_id}`;
+      document.getElementById('round').textContent = data.sync_round;
+      const workersEl = document.getElementById('workers');
+      workersEl.innerHTML = '';
+      Object.entries(data.workers || {}).forEach(([id, w]) => {
+        const li = document.createElement('li');
+        li.innerHTML = `<span class="dot ${w.online ? 'online' : 'offline'}"></span>Worker ${id} (round ${w.sync_round})`;
+        workersEl.appendChild(li);
+      });
+      renderPaxosEvents(data.paxos_events || []);
+      const losses = data.loss_history || [];
+      chart.data.labels = losses.map(x => x.round);
+      chart.data.datasets[0].data = losses.map(x => x.loss);
+      chart.data.datasets[0].label = losses.length ? 'Avg Loss (3 workers)' : 'Loss';
+      chart.update();
+      document.getElementById('lossHint').textContent = losses.length
+        ? `已记录 ${losses.length} 个 sync round`
+        : '等待 Worker 上报 loss（每轮训练完成后经心跳推送）';
+    }
+
+    ws.onmessage = (ev) => render(JSON.parse(ev.data));
+    ws.onclose = () => { document.getElementById('status').textContent = '连接断开'; };
+  </script>
+</body>
+</html>

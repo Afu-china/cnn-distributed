@@ -1,0 +1,13 @@
+[Unit]
+Description=Distributed Training Dashboard (optional standalone)
+After=network.target ps.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/distributed-training
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -c "from dashboard.server import start_dashboard_thread; import time; start_dashboard_thread(); time.sleep(10**9)"
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

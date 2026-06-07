@@ -1,0 +1,16 @@
+[Unit]
+Description=Distributed Training Parameter Server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/distributed-training
+Environment=NODE_ROLE=ps
+Environment=MY_PS_ID=0
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/distributed-training/ps/ps_node.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

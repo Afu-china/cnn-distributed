@@ -1,0 +1,44 @@
+syntax = "proto3";
+package ps_consensus;
+
+message PrepareRequest {
+  int32 slot = 1;
+  int64 proposal_number = 2;
+}
+
+message PrepareResponse {
+  bool ok = 1;
+  int64 accepted_proposal = 2;
+  bytes accepted_value = 3;
+  int64 promise_number = 4;
+}
+
+message AcceptRequest {
+  int32 slot = 1;
+  int64 proposal_number = 2;
+  bytes value = 3;
+}
+
+message AcceptResponse {
+  bool ok = 1;
+  int64 promised_number = 2;
+}
+
+message LeaderHeartbeat {
+  int64 term = 1;
+  int64 head_id = 2;
+}
+
+message HeadQuery {}
+
+message HeadReply {
+  string head_address = 1;
+  int64 term = 2;
+}
+
+service PaxosService {
+  rpc Prepare(PrepareRequest) returns (PrepareResponse);
+  rpc Accept(AcceptRequest) returns (AcceptResponse);
+  rpc Heartbeat(LeaderHeartbeat) returns (LeaderHeartbeat);
+  rpc QueryHead(HeadQuery) returns (HeadReply);
+}

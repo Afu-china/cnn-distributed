@@ -1,0 +1,16 @@
+[Unit]
+Description=Distributed Training Worker
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/distributed-training
+Environment=NODE_ROLE=worker
+Environment=MY_WORKER_ID=0
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/distributed-training/worker/worker_node.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
